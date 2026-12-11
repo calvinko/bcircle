@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS app_user_state_storage (
   show_daily_plan BOOLEAN NULL,
   show_additional_reader BOOLEAN NULL,
   additional_translation VARCHAR(20) NULL,
+  plan_started_at VARCHAR(40) NULL,
+  plan_history_json JSON NULL,
   progress_json JSON NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

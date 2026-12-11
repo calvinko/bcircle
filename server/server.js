@@ -48,7 +48,9 @@ const DEFAULT_READING_PLAN = {
   showTodaysReading: false,
   showDailyPlan: false,
   showAdditionalReader: false,
-  additionalTranslation: 'kjv'
+  additionalTranslation: 'kjv',
+  planStartedAt: '',
+  planHistory: []
 };
 
 const BIBLE_BOOK_NAMES = [
@@ -132,6 +134,20 @@ function normalizeProfile(profile = {}) {
   };
 }
 
+function normalizePlanHistory(history) {
+  if (!Array.isArray(history)) return [];
+
+  return history
+    .filter((entry) => entry && typeof entry === 'object')
+    .map((entry) => ({
+      plan: typeof entry.plan === 'string' ? entry.plan : 'whole-bible',
+      days: typeof entry.days === 'string' ? entry.days : '365',
+      startedAt: typeof entry.startedAt === 'string' ? entry.startedAt : '',
+      completedAt: typeof entry.completedAt === 'string' ? entry.completedAt : ''
+    }))
+    .slice(-50);
+}
+
 function normalizeReadingPlan(readingPlan = {}) {
   const parsedReaderFontSize =
     typeof readingPlan.readerFontSize === 'number'
@@ -179,7 +195,12 @@ function normalizeReadingPlan(readingPlan = {}) {
     additionalTranslation:
       typeof readingPlan.additionalTranslation === 'string'
         ? readingPlan.additionalTranslation
-        : DEFAULT_READING_PLAN.additionalTranslation
+        : DEFAULT_READING_PLAN.additionalTranslation,
+    planStartedAt:
+      typeof readingPlan.planStartedAt === 'string'
+        ? readingPlan.planStartedAt.slice(0, 40)
+        : DEFAULT_READING_PLAN.planStartedAt,
+    planHistory: normalizePlanHistory(readingPlan.planHistory)
   };
 }
 
@@ -346,6 +367,8 @@ async function ensureStoredUserDataTable() {
       show_daily_plan BOOLEAN NULL,
       show_additional_reader BOOLEAN NULL,
       additional_translation VARCHAR(20) NULL,
+      plan_started_at VARCHAR(40) NULL,
+      plan_history_json JSON NULL,
       progress_json JSON NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -374,6 +397,24 @@ async function ensureStoredUserDataTable() {
   } catch (error) {
     if (error.code !== 'ER_DUP_FIELDNAME') throw error;
   }
+
+  try {
+    await pool.execute(`
+      ALTER TABLE app_user_state_storage
+      ADD COLUMN plan_started_at VARCHAR(40) NULL
+    `);
+  } catch (error) {
+    if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+  }
+
+  try {
+    await pool.execute(`
+      ALTER TABLE app_user_state_storage
+      ADD COLUMN plan_history_json JSON NULL
+    `);
+  } catch (error) {
+    if (error.code !== 'ER_DUP_FIELDNAME') throw error;
+  }
 }
 
 async function readStoredUserData(userId, fallbackEmail = DEFAULT_PROFILE.email) {
@@ -397,6 +438,8 @@ async function readStoredUserData(userId, fallbackEmail = DEFAULT_PROFILE.email)
       show_daily_plan,
       show_additional_reader,
       additional_translation,
+      plan_started_at,
+      plan_history_json,
       progress_json,
       updated_at
     FROM app_user_state_storage s
@@ -437,7 +480,13 @@ async function readStoredUserData(userId, fallbackEmail = DEFAULT_PROFILE.email)
       showTodaysReading: Boolean(row.show_todays_reading),
       showDailyPlan: Boolean(row.show_daily_plan),
       showAdditionalReader: Boolean(row.show_additional_reader),
-      additionalTranslation: row.additional_translation
+      additionalTranslation: row.additional_translation,
+      planStartedAt: row.plan_started_at,
+      planHistory: row.plan_history_json
+        ? typeof row.plan_history_json === 'string'
+          ? JSON.parse(row.plan_history_json)
+          : row.plan_history_json
+        : []
     },
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at
   });
@@ -472,9 +521,11 @@ async function writeStoredUserData(userId, payload, fallbackEmail = DEFAULT_PROF
       show_daily_plan,
       show_additional_reader,
       additional_translation,
+      plan_started_at,
+      plan_history_json,
       progress_json
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON DUPLICATE KEY UPDATE
       name = VALUES(name),
       email = VALUES(email),
@@ -490,6 +541,8 @@ async function writeStoredUserData(userId, payload, fallbackEmail = DEFAULT_PROF
       show_daily_plan = VALUES(show_daily_plan),
       show_additional_reader = VALUES(show_additional_reader),
       additional_translation = VALUES(additional_translation),
+      plan_started_at = VALUES(plan_started_at),
+      plan_history_json = VALUES(plan_history_json),
       progress_json = VALUES(progress_json)
     `,
     [
@@ -508,6 +561,8 @@ async function writeStoredUserData(userId, payload, fallbackEmail = DEFAULT_PROF
       normalized.readingPlan.showDailyPlan,
       normalized.readingPlan.showAdditionalReader,
       normalized.readingPlan.additionalTranslation,
+      normalized.readingPlan.planStartedAt,
+      JSON.stringify(normalized.readingPlan.planHistory),
       JSON.stringify(normalized.progress)
     ]
   );

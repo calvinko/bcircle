@@ -40,12 +40,20 @@ const DEFAULT_SETTINGS = {
   showDailyPlan: false,
   showAdditionalReader: false,
   additionalTranslation: "kjv",
+  planStartedAt: "",
+  planHistory: [],
 };
 
 const DEFAULT_PROFILE = {
   name: "Bible Reader",
   email: "reader@example.com",
   goal: "Read every day",
+};
+
+const planLabels = {
+  "whole-bible": "Whole Bible",
+  "old-testament": "Old Testament",
+  "new-testament": "New Testament",
 };
 
 const translations = [
@@ -155,6 +163,19 @@ function normalizeProgress(progress = {}) {
   return fallback;
 }
 
+function normalizePlanHistory(history) {
+  if (!Array.isArray(history)) return [];
+  return history
+    .filter((entry) => entry && typeof entry === "object")
+    .map((entry) => ({
+      plan: typeof entry.plan === "string" ? entry.plan : "whole-bible",
+      days: typeof entry.days === "string" ? entry.days : "365",
+      startedAt: typeof entry.startedAt === "string" ? entry.startedAt : "",
+      completedAt: typeof entry.completedAt === "string" ? entry.completedAt : "",
+    }))
+    .slice(-50);
+}
+
 function normalizeSettings(settings = {}) {
   const parsedReaderFontSize =
     typeof settings.readerFontSize === "number"
@@ -202,6 +223,11 @@ function normalizeSettings(settings = {}) {
       typeof settings.additionalTranslation === "string"
         ? settings.additionalTranslation
         : DEFAULT_SETTINGS.additionalTranslation,
+    planStartedAt:
+      typeof settings.planStartedAt === "string"
+        ? settings.planStartedAt
+        : DEFAULT_SETTINGS.planStartedAt,
+    planHistory: normalizePlanHistory(settings.planHistory),
   };
 }
 
@@ -645,6 +671,8 @@ export default function App() {
   const [additionalTranslation, setAdditionalTranslation] = useState(
     loadedSettings.additionalTranslation || "kjv"
   );
+  const [planStartedAt, setPlanStartedAt] = useState(loadedSettings.planStartedAt || "");
+  const [planHistory, setPlanHistory] = useState(loadedSettings.planHistory || []);
   const [profile, setProfile] = useState(loadProfile);
   const [chapterData, setChapterData] = useState({ verses: [], translationName: "" });
   const [loadingChapter, setLoadingChapter] = useState(false);
@@ -692,6 +720,8 @@ export default function App() {
         showDailyPlan,
         showAdditionalReader,
         additionalTranslation,
+        planStartedAt,
+        planHistory,
       }),
     [
       search,
@@ -705,6 +735,8 @@ export default function App() {
       showDailyPlan,
       showAdditionalReader,
       additionalTranslation,
+      planStartedAt,
+      planHistory,
     ]
   );
 
@@ -779,6 +811,8 @@ export default function App() {
         setShowDailyPlan(nextSettings.showDailyPlan);
         setShowAdditionalReader(nextSettings.showAdditionalReader);
         setAdditionalTranslation(nextSettings.additionalTranslation);
+        setPlanStartedAt(nextSettings.planStartedAt);
+        setPlanHistory(nextSettings.planHistory);
         setProfile(nextProfile);
         setSavedProfile(nextProfile);
         setCurrentUser((prev) => prev || normalizeAuthUser({ email: nextProfile.email }));
@@ -999,6 +1033,31 @@ export default function App() {
     setAuthForm((prev) => ({ ...prev, [field]: value }));
   };
 
+  const planCompleted = stats.totalChapters > 0 && stats.readChapters === stats.totalChapters;
+
+  const handleStartNewPlan = () => {
+    if (!planCompleted) return;
+    const confirmed = window.confirm(
+      "Archive this finished plan and start a new one? Progress for this plan's books will be cleared."
+    );
+    if (!confirmed) return;
+
+    const now = new Date().toISOString();
+    setPlanHistory((prev) => [
+      ...prev,
+      { plan: selectedPlan, days, startedAt: planStartedAt, completedAt: now },
+    ]);
+    setPlanStartedAt(now);
+    setProgress((prev) => {
+      const next = { ...prev };
+      planBooks.forEach((book) => {
+        next[book.name] = Array.from({ length: book.chapters }, () => false);
+      });
+      saveProgress(next);
+      return next;
+    });
+  };
+
   const resetGuestState = () => {
     const nextProgress = makeInitialProgress();
     setProgress(nextProgress);
@@ -1013,6 +1072,8 @@ export default function App() {
     setShowDailyPlan(DEFAULT_SETTINGS.showDailyPlan);
     setShowAdditionalReader(DEFAULT_SETTINGS.showAdditionalReader);
     setAdditionalTranslation(DEFAULT_SETTINGS.additionalTranslation);
+    setPlanStartedAt(DEFAULT_SETTINGS.planStartedAt);
+    setPlanHistory(DEFAULT_SETTINGS.planHistory);
     setProfile(DEFAULT_PROFILE);
     saveProgress(nextProgress);
     saveSettings(DEFAULT_SETTINGS);
@@ -1895,9 +1956,41 @@ export default function App() {
                     )}
                   </div>
 
+                  {planCompleted ? (
+                    <div className="space-y-2 rounded-3xl border border-emerald-200 bg-emerald-50 p-4">
+                      <p className="text-sm font-semibold text-emerald-900">
+                        Congratulations, you finished this plan!
+                      </p>
+                      <p className="text-sm text-emerald-800">
+                        Pick a scope and length above if you want something different, then start a
+                        new plan.
+                      </p>
+                      <PrimaryButton onClick={handleStartNewPlan}>Start a new plan</PrimaryButton>
+                    </div>
+                  ) : null}
+
                   <PrimaryButton onClick={handleSaveReadingPlan} disabled={savingPlan}>
                     {savingPlan ? "Saving plan..." : "Save reading plan"}
                   </PrimaryButton>
+
+                  {planHistory.length > 0 ? (
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium text-slate-700">Completed plans</p>
+                      <ul className="space-y-1 text-sm text-slate-600">
+                        {[...planHistory].reverse().map((entry, index) => (
+                          <li key={`${entry.completedAt}-${index}`}>
+                            {planLabels[entry.plan] || entry.plan}, {entry.days} days
+                            {entry.startedAt
+                              ? `, ${new Date(entry.startedAt).toLocaleDateString()} – `
+                              : ", finished "}
+                            {entry.completedAt
+                              ? new Date(entry.completedAt).toLocaleDateString()
+                              : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
 
