@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   BookOpen,
@@ -657,6 +657,21 @@ export default function App() {
   const [days, setDays] = useState(loadedSettings.days || "365");
   const [activeReference, setActiveReference] = useState(loadedSettings.activeReference || "Genesis 1");
   const [mainPage, setMainPage] = useState(loadedSettings.mainPage || "reader");
+  const scrollPositionsRef = useRef({});
+  const scrollPageRef = useRef(mainPage);
+
+  useEffect(() => {
+    const onScroll = () => {
+      scrollPositionsRef.current[scrollPageRef.current] = window.scrollY;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useLayoutEffect(() => {
+    scrollPageRef.current = mainPage;
+    window.scrollTo(0, scrollPositionsRef.current[mainPage] || 0);
+  }, [mainPage]);
   const [translation, setTranslation] = useState(loadedSettings.translation || "web");
   const [readerFontSize, setReaderFontSize] = useState(
     loadedSettings.readerFontSize ?? DEFAULT_SETTINGS.readerFontSize
