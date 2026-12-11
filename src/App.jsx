@@ -1227,7 +1227,13 @@ export default function App() {
   const handleSaveReadingPlan = async () => {
     setSavingPlan(true);
     try {
-      await persistReadingPlan(settings, "Reading plan saved to your account.");
+      let nextSettings = settings;
+      if (!planStartedAt) {
+        const now = new Date().toISOString();
+        setPlanStartedAt(now);
+        nextSettings = normalizeSettings({ ...settings, planStartedAt: now });
+      }
+      await persistReadingPlan(nextSettings, "Reading plan saved to your account.");
     } finally {
       setSavingPlan(false);
     }
@@ -1938,6 +1944,15 @@ export default function App() {
                         </option>
                       ))}
                     </SelectInput>
+                  </div>
+
+                  <div className="rounded-3xl border border-slate-200 bg-white p-4">
+                    <div className="text-sm text-slate-500">Plan start date</div>
+                    <div className="mt-1 text-lg font-semibold text-slate-900">
+                      {planStartedAt
+                        ? new Date(planStartedAt).toLocaleDateString()
+                        : "Not started yet. Save your reading plan to set it."}
+                    </div>
                   </div>
 
                   <div className="rounded-3xl border border-slate-200 bg-white p-4">
